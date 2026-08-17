@@ -33,28 +33,27 @@ public class NotesService {
     }
 
     @Transactional(readOnly = true)
-    public NoteDto get(String key) {
-        return repo.findById(key).map(NoteDto::from).orElse(null);
+    public NoteDto get(Long tenantId, String key) {
+        return repo.findByTenantIdAndItemKey(tenantId, key).map(NoteDto::from).orElse(null);
     }
 
     @Transactional(readOnly = true)
-    public Map<String, NoteDto> batchGet(List<String> keys) {
+    public Map<String, NoteDto> batchGet(Long tenantId, List<String> keys) {
         Map<String, NoteDto> out = new HashMap<>();
         if (keys == null || keys.isEmpty()) return out;
-        for (Note n : repo.findByItemKeyIn(keys)) {
+        for (Note n : repo.findByTenantIdAndItemKeyIn(tenantId, keys)) {
             out.put(n.getItemKey(), NoteDto.from(n));
         }
         return out;
     }
 
     @Transactional(readOnly = true)
-    public List<Note> search(String owner, String category) {
+    public List<Note> search(Long tenantId, String owner, String category) {
         String o = (owner == null || owner.isBlank()) ? null : owner.trim();
         String c = (category == null || category.isBlank()) ? null : category.trim();
-        return repo.search(o, c);
+        return repo.search(tenantId, o, c);
     }
 
-    /** Returns a detached copy for audit "before" snapshots. */
     private Note snapshotOf(Note n) {
         if (n == null) return null;
         Note copy = new Note();
@@ -67,17 +66,16 @@ public class NotesService {
     }
 
     @Transactional
-    public void save(String key, NoteDto dto, AuthContext actor) {
-        Note existing = repo.findById(key).orElse(null);
+    public void save(Long tenantId, String key, NoteDto dto, AuthContext actor) {
+        Note existing = repo.findByTenantIdAndItemKey(tenantId, key).orElse(null);
         Note before = snapshotOf(existing);
 
         Note n = existing != null ? existing : new Note();
+        n.setTenantId(tenantId);
         n.setItemKey(key);
         n.setNote(trimTo(dto.note(), MAX_NOTE));
         n.setOwner(trimTo(dto.owner(), MAX_OWNER));
 
-        // Category is authoritative over colour: a known category fixes the colour
-        // for everyone; only a null category lets a free-form hex through.
         Optional<Category> cat = categories.find(dto.category());
         if (cat.isPresent()) {
             n.setCategory(cat.get().id());
@@ -91,16 +89,16 @@ public class NotesService {
         n.setUpdatedBy(actor.actorLabel());
         repo.save(n);
 
-        audit.record("SAVE", key, before, snapshotOf(n), actor);
+        audit.record(tenantId, "SAVE", key, before, snapshotOf(n), actor);
     }
 
     @Transactional
-    public void delete(String key, AuthContext actor) {
-        Note existing = repo.findById(key).orElse(null);
+    public void delete(Long tenantId, String key, AuthContext actor) {
+        Note existing = repo.findByTenantIdAndItemKey(tenantId, key).orElse(null);
         if (existing == null) return;
         Note before = snapshotOf(existing);
         repo.delete(existing);
-        audit.record("DELETE", key, before, null, actor);
+        audit.record(tenantId, "DELETE", key, before, null, actor);
     }
 
     private static String trimTo(String s, int max) {

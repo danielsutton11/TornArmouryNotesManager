@@ -2,6 +2,7 @@ package com.dss.armoury.web.dto;
 
 import com.dss.armoury.domain.AuditEntry;
 import com.dss.armoury.domain.Note;
+import com.dss.armoury.domain.Tenant;
 
 import java.util.List;
 
@@ -10,7 +11,8 @@ public final class Dtos {
 
     private Dtos() {}
 
-    /** Shape the client reads/writes for a single note. */
+    // ---- notes / access (client-facing) ----
+
     public record NoteDto(String note, String colour, String owner, String category) {
         public static NoteDto from(Note n) {
             return new NoteDto(n.getNote(), n.getColour(), n.getOwner(), n.getCategory());
@@ -45,4 +47,21 @@ public final class Dtos {
                     e.getAfterJson());
         }
     }
+
+    // ---- admin / tenant management ----
+
+    public record TenantCreateRequest(String name, Long factionId) {}
+
+    public record TenantView(long id, String name, long factionId, String createdAt) {
+        public static TenantView from(Tenant t) {
+            return new TenantView(
+                    t.getId(), t.getName(), t.getFactionId(),
+                    t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
+        }
+    }
+
+    /** Returned once on create — includes the raw armoury key. Store it safely. */
+    public record TenantCreated(long id, String name, long factionId, String armouryKey) {}
+
+    public record KeyResponse(long tenantId, String armouryKey) {}
 }

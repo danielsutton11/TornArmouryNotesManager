@@ -8,20 +8,22 @@ import java.util.List;
 @ConfigurationProperties(prefix = "armoury")
 public class ArmouryProperties {
 
-    private String armouryKey = "";
-    private Long factionId;
+    /** Master key for /api/admin/** (tenant management). Only you hold this. */
+    private String adminKey = "";
+
+    /** When true, reads are refused to callers not in the tenant's faction. */
     private boolean requireFactionMembership = true;
+
     private int identityCacheMinutes = 5;
     private String tornApiBase = "https://api.torn.com";
+
+    /** Ownership categories are shared across all factions in the family. */
     private List<Category> categories = new ArrayList<>();
 
     public record Category(String id, String label, String colour) {}
 
-    public String getArmouryKey() { return armouryKey; }
-    public void setArmouryKey(String v) { this.armouryKey = v; }
-
-    public Long getFactionId() { return factionId; }
-    public void setFactionId(Long v) { this.factionId = v; }
+    public String getAdminKey() { return adminKey; }
+    public void setAdminKey(String v) { this.adminKey = v; }
 
     public boolean isRequireFactionMembership() { return requireFactionMembership; }
     public void setRequireFactionMembership(boolean v) { this.requireFactionMembership = v; }

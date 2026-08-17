@@ -25,12 +25,6 @@ public class AuditController {
         this.audit = audit;
     }
 
-    /**
-     * Backend-only change history. Leadership only — regular members never see this.
-     * Examples:
-     *   /api/audit?itemKey=armouryid:12345   (everything that happened to one item)
-     *   /api/audit?actorId=1561637&sinceHours=168   (one person, last week)
-     */
     @GetMapping("/audit")
     public List<AuditDto> audit(@RequestParam(required = false) String itemKey,
                                 @RequestParam(required = false) Long actorId,
@@ -42,7 +36,7 @@ public class AuditController {
         }
         Instant since = sinceHours == null ? null
                 : Instant.now().minus(sinceHours, ChronoUnit.HOURS);
-        return audit.query(itemKey, actorId, since, limit).stream()
+        return audit.query(auth.tenantId(), itemKey, actorId, since, limit).stream()
                 .map(AuditDto::from)
                 .toList();
     }

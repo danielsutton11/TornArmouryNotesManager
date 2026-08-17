@@ -1,30 +1,34 @@
-# Armoury Notes — self-hosted backend
+# Armoury Notes — self-hosted backend (multi-tenant)
 
 A drop-in replacement for the third-party server behind the *Armoury Notes*
-userscript. Spring Boot + Postgres, built to run on Railway. Your faction's data
-lives entirely in **your** database.
+userscript. Spring Boot + Postgres on Railway. **One deployment serves every
+faction in your family**, each fully isolated: a faction's notes, council/
+leadership and audit log are private to that faction.
 
-## What it does differently from the original
+## How isolation works
 
-- **You host it** — nothing leaves your Railway project. HTTPS is automatic.
-- **Ownership categories** (`Faction Owned` / `Member owned` / `Loaned from`) with
-  fixed colours, so the same category looks identical for everyone. Colour is
-  decided **server-side** and can't be set inconsistently.
-- **Filter/search** by owner or category (`GET /api/torn-notes/search`), plus a
-  client-side filter bar.
-- **Backend-only audit log** of every save/delete (who, when, before → after),
-  visible only to leadership via `GET /api/audit`.
-- **Reads gated to current faction members** — verified against the Torn API.
+Each faction has its own **armoury key**. The server maps that key → a *tenant*
+(the faction) and scopes every read and write to it. Faction A's key can never
+see faction B's data. Members don't need a special build of the script — they
+just enter their own faction's armoury key in the userscript settings, exactly
+as before.
 
-## API (all routes require both headers)
+Raw armoury keys are never stored — only their SHA-256 hashes.
+
+## Roles & gating
+
+- `role` ∈ `readonly | council | leadership`; `canWrite` = council or leadership.
+- Reads are gated to **current members of that tenant's faction** (verified via
+  the Torn API). Non-members authenticate but get no note data.
+- `401` is returned **only** for an unrecognised armoury key (the client relies
+  on this).
+
+## API (per-faction; both headers required)
 
 | Header | Meaning |
 |---|---|
-| `X-API-Key` | the shared **armoury key** (selects this faction's DB) |
-| `X-Torn-API-Key` | the **caller's** public Torn API key (identifies them) |
-
-`401` is returned **only** for a bad/missing armoury key. A non-member gets `200`
-read-only on `access-check` but `403` on note data.
+| `X-API-Key` | that faction's **armoury key** (selects the tenant) |
+| `X-Torn-API-Key` | the **caller's** public Torn key (identifies them) |
 
 - `GET  /api/access-check` → `{role, canWrite, userId, name}`
 - `GET  /api/torn-notes/{key}` · `PUT` · `DELETE`
@@ -34,67 +38,68 @@ read-only on `access-check` but `403` on note data.
 - `GET  /api/council` (leadership) · `POST /api/{leadership|council}/{add|remove}` `{userId}`
 - `GET  /api/audit?itemKey=&actorId=&sinceHours=&limit=` (leadership)
 
+## Admin API (family administration)
+
+Guarded by a single master key — header `X-Admin-Key: <ADMIN_KEY>`. Only you.
+
+- `GET  /api/admin/tenants` → list factions (no keys)
+- `POST /api/admin/tenants` `{name, factionId}` → **returns the armoury key once**
+- `POST /api/admin/tenants/{id}/leaders` `{userId}` → appoint that faction's first leader
+- `POST /api/admin/tenants/{id}/rotate-key` → new armoury key (once)
+- `DELETE /api/admin/tenants/{id}` → remove a faction and all its data
+
 ## Deploy to Railway
 
-1. **Push this project to a Git repo** and create a Railway project from it.
-   Railway auto-detects Maven (Nixpacks): it runs `mvn -q package` then
-   `java -jar target/*.jar`. No Dockerfile needed. `server.port` reads `PORT`.
-
-2. **Add a Postgres plugin** to the project (New → Database → PostgreSQL).
-
-3. **Set service variables** on the app service:
+1. Push this project to a Git repo; create a Railway project from it (Nixpacks
+   auto-detects Maven → `mvn package` → `java -jar`).
+2. Add a **PostgreSQL** plugin in the same project.
+3. Set service variables on the app service:
 
    ```
    SPRING_DATASOURCE_URL       = jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
    SPRING_DATASOURCE_USERNAME  = ${{Postgres.PGUSER}}
    SPRING_DATASOURCE_PASSWORD  = ${{Postgres.PGPASSWORD}}
 
-   ARMOURY_KEY                 = <a long random string — this is the shared key>
-   FACTION_ID                  = <your faction's numeric id>
+   ADMIN_KEY                   = <a long random string — the master admin key>
    REQUIRE_FACTION_MEMBERSHIP  = true
    ```
 
-   `${{Postgres.*}}` are Railway's reference-variable syntax; they resolve to the
-   Postgres plugin's values at deploy time.
+   Note: there is **no** ARMOURY_KEY or FACTION_ID any more — those are now
+   per-faction and created through the admin API.
 
-4. **Deploy.** On first boot `ddl-auto: update` creates the `notes`, `access`
-   and `audit` tables.
+4. Deploy. `ddl-auto: update` creates the `tenant`, `notes`, `access` and
+   `audit` tables on first boot.
 
-5. **Point the userscript** at your Railway URL (client patch, EDIT 1) and share
-   the `ARMOURY_KEY` with the faction exactly as before.
+## Onboarding a faction (per faction)
 
-## One-time bootstrap: seed the first leadership member
+With the app deployed and `ADMIN_KEY` set:
 
-`/api/council` add/remove requires an existing leadership member, so seed
-yourself directly in the DB once (Railway → Postgres → Query):
+```bash
+# 1. Create the faction — copy the armouryKey from the response (shown once)
+curl -sX POST https://<app>.up.railway.app/api/admin/tenants \
+  -H "X-Admin-Key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"name":"Capacity X","factionId":<CAP_X_FACTION_ID>}'
+# → {"id":1,"name":"Capacity X","factionId":...,"armouryKey":"<COPY THIS>"}
 
-```sql
-insert into access (torn_user_id, role, name, added_at)
-values (1561637, 'LEADERSHIP', 'Dsuttz', now());
+# 2. Appoint that faction's first leader (your Torn ID for Cap X)
+curl -sX POST https://<app>.up.railway.app/api/admin/tenants/1/leaders \
+  -H "X-Admin-Key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"userId":1561637}'
 ```
 
-From then on you can manage council/leadership from the script's preferences
-panel. Newly-added members show as name-less until they next load the script,
-at which point their name is filled in automatically.
+Then hand that faction its `armouryKey`. The first leader manages the rest of
+their council/leadership from the script's preferences panel. Repeat per faction.
 
 ## Local run (optional)
 
-With no datasource env vars set, it boots against an in-memory H2 database so you
-can smoke-test without Postgres:
+With no datasource env vars it boots on in-memory H2:
 
 ```
 mvn spring-boot:run
-# then, with ARMOURY_KEY set, hit http://localhost:8080/api/categories
 ```
 
-## Notes / next steps
+## Notes
 
-- Schema is managed by Hibernate `ddl-auto: update` for now. Once it settles,
-  switch to Flyway + `validate` (same pattern as RooJuice) so migrations are
-  explicit.
-- Torn identity is cached ~5 min per key (`IDENTITY_CACHE_MINUTES`) to stay well
-  under the 100-req/min-per-key Torn limit; each member uses their own key so
-  load is naturally distributed.
-- If `FACTION_ID` is left blank while `REQUIRE_FACTION_MEMBERSHIP=true`, the
-  membership gate **fails open** (logs a warning) rather than locking everyone
-  out. Flip that behaviour in `AuthInterceptor` if you'd rather fail closed.
+- Ownership categories are shared family-wide (edit them in `application.yml`).
+- Torn identity is cached ~5 min per key to stay under the 100-req/min Torn limit.
+- Schema is `ddl-auto: update` for now; switch to Flyway + `validate` once settled.

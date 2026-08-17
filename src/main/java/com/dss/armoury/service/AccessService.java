@@ -21,13 +21,12 @@ public class AccessService {
     }
 
     /**
-     * Returns the caller's role and, as a side effect, fills in / refreshes their
-     * stored name — this is how "(pending)" rows become real names once a member
-     * next loads the script.
+     * Returns the caller's role within a tenant and, as a side effect, refreshes
+     * their stored name — this is how "(pending)" rows become real names.
      */
     @Transactional
-    public Role resolveRoleAndTouchName(TornIdentity id) {
-        AccessMember m = repo.findById(id.userId()).orElse(null);
+    public Role resolveRoleAndTouchName(Long tenantId, TornIdentity id) {
+        AccessMember m = repo.findByTenantIdAndTornUserId(tenantId, id.userId()).orElse(null);
         if (m == null) return Role.READONLY;
         if (!Objects.equals(m.getName(), id.name())) {
             m.setName(id.name());
@@ -37,25 +36,25 @@ public class AccessService {
     }
 
     @Transactional(readOnly = true)
-    public List<AccessMember> byRole(Role role) {
-        return repo.findByRole(role);
+    public List<AccessMember> byRole(Long tenantId, Role role) {
+        return repo.findByTenantIdAndRole(tenantId, role);
     }
 
     @Transactional
-    public void add(Role role, long userId, Long actorId) {
-        AccessMember m = repo.findById(userId).orElseGet(AccessMember::new);
+    public void add(Long tenantId, Role role, long userId, Long actorId) {
+        AccessMember m = repo.findByTenantIdAndTornUserId(tenantId, userId)
+                .orElseGet(AccessMember::new);
+        m.setTenantId(tenantId);
         m.setTornUserId(userId);
         m.setRole(role);
         if (m.getAddedAt() == null) m.setAddedAt(Instant.now());
         if (m.getAddedBy() == null) m.setAddedBy(actorId);
-        // name stays null until that member next loads the script (shows "(pending)").
         repo.save(m);
     }
 
     @Transactional
-    public void remove(Role role, long userId) {
-        repo.findById(userId).ifPresent(m -> {
-            // Only remove if they're actually in the list being edited.
+    public void remove(Long tenantId, Role role, long userId) {
+        repo.findByTenantIdAndTornUserId(tenantId, userId).ifPresent(m -> {
             if (m.getRole() == role) repo.delete(m);
         });
     }

@@ -2,18 +2,35 @@ package com.dss.armoury.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
 @Entity
-@Table(name = "notes")
+@Table(name = "notes",
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uq_note_tenant_key", columnNames = {"tenant_id", "item_key"})
+    },
+    indexes = {
+        @Index(name = "idx_note_tenant", columnList = "tenant_id")
+    })
 public class Note {
 
-    /** Opaque key from the client, e.g. "armouryid:12345". Stored verbatim. */
     @Id
-    @Column(name = "item_key", length = 255)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** Which faction this note belongs to. */
+    @Column(name = "tenant_id", nullable = false)
+    private Long tenantId;
+
+    /** Opaque key from the client, e.g. "armouryid:12345". Unique within a tenant. */
+    @Column(name = "item_key", length = 255, nullable = false)
     private String itemKey;
 
     @Column(length = 2000)
@@ -22,20 +39,23 @@ public class Note {
     @Column(length = 100)
     private String owner;
 
-    /** Category id (e.g. "loaned_from") or null for a free-form / uncategorised note. */
     @Column(length = 64)
     private String category;
 
-    /** Resolved server-side from the category; free-form hex only when category is null. */
     @Column(length = 32)
     private String colour;
 
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    /** "Name [id]" of whoever last wrote this note. */
     @Column(name = "updated_by", length = 120)
     private String updatedBy;
+
+    public Long getId() { return id; }
+    public void setId(Long v) { this.id = v; }
+
+    public Long getTenantId() { return tenantId; }
+    public void setTenantId(Long v) { this.tenantId = v; }
 
     public String getItemKey() { return itemKey; }
     public void setItemKey(String v) { this.itemKey = v; }
@@ -57,11 +77,4 @@ public class Note {
 
     public String getUpdatedBy() { return updatedBy; }
     public void setUpdatedBy(String v) { this.updatedBy = v; }
-
-    public boolean isEmpty() {
-        return (note == null || note.isBlank())
-            && (owner == null || owner.isBlank())
-            && (colour == null || colour.isBlank())
-            && (category == null || category.isBlank());
-    }
 }

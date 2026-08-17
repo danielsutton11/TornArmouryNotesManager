@@ -1,7 +1,6 @@
 package com.dss.armoury.web;
 
 import com.dss.armoury.auth.AuthContext;
-import com.dss.armoury.domain.Note;
 import com.dss.armoury.service.NotesService;
 import com.dss.armoury.web.dto.Dtos.BatchGetRequest;
 import com.dss.armoury.web.dto.Dtos.NoteDto;
@@ -32,49 +31,42 @@ public class NotesController {
         this.notes = notes;
     }
 
-    // ---- reads: require faction membership when the gate is on ----
-
     @GetMapping("/{key}")
     public NoteDto get(@PathVariable String key, AuthContext auth) {
         requireMember(auth);
-        NoteDto d = notes.get(key);
-        // Match the original server: a missing note is an empty object (all null
-        // fields), which the client reads the same as "no note".
+        NoteDto d = notes.get(auth.tenantId(), key);
         return d != null ? d : new NoteDto(null, null, null, null);
     }
 
     @PostMapping("/batch-get")
     public Map<String, NoteDto> batchGet(@RequestBody BatchGetRequest body, AuthContext auth) {
         requireMember(auth);
-        return notes.batchGet(body == null ? null : body.keys());
+        return notes.batchGet(auth.tenantId(), body == null ? null : body.keys());
     }
 
-    /** Filter/report endpoint: e.g. /search?owner=Hoezey or /search?category=loaned_from */
     @GetMapping("/search")
     public List<SearchResult> search(@RequestParam(required = false) String owner,
                                      @RequestParam(required = false) String category,
                                      AuthContext auth) {
         requireMember(auth);
-        return notes.search(owner, category).stream()
+        return notes.search(auth.tenantId(), owner, category).stream()
                 .map(n -> new SearchResult(n.getItemKey(), NoteDto.from(n)))
                 .toList();
     }
-
-    // ---- writes: require council/leadership ----
 
     @PutMapping("/{key}")
     public ResponseEntity<Void> put(@PathVariable String key,
                                     @RequestBody NoteDto body,
                                     AuthContext auth) {
         requireWrite(auth);
-        notes.save(key, body == null ? new NoteDto(null, null, null, null) : body, auth);
+        notes.save(auth.tenantId(), key, body == null ? new NoteDto(null, null, null, null) : body, auth);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{key}")
     public ResponseEntity<Void> delete(@PathVariable String key, AuthContext auth) {
         requireWrite(auth);
-        notes.delete(key, auth);
+        notes.delete(auth.tenantId(), key, auth);
         return ResponseEntity.noContent().build();
     }
 

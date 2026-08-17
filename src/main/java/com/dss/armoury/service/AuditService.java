@@ -22,8 +22,10 @@ public class AuditService {
         this.repo = repo;
     }
 
-    public void record(String action, String itemKey, Note before, Note after, AuthContext actor) {
+    public void record(Long tenantId, String action, String itemKey,
+                       Note before, Note after, AuthContext actor) {
         AuditEntry e = new AuditEntry();
+        e.setTenantId(tenantId);
         e.setAt(Instant.now());
         e.setActorId(actor.userId());
         e.setActorName(actor.actorLabel());
@@ -34,9 +36,10 @@ public class AuditService {
         repo.save(e);
     }
 
-    public List<AuditEntry> query(String itemKey, Long actorId, Instant since, int limit) {
+    public List<AuditEntry> query(Long tenantId, String itemKey, Long actorId, Instant since, int limit) {
         int capped = Math.min(Math.max(limit, 1), 500);
         return repo.search(
+                tenantId,
                 (itemKey == null || itemKey.isBlank()) ? null : itemKey,
                 actorId,
                 since,

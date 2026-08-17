@@ -10,12 +10,9 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 
-/**
- * Append-only record of every note change. Never exposed to non-leadership.
- * before/after are small JSON blobs so a robbery/ownership swap can be traced.
- */
 @Entity
 @Table(name = "audit", indexes = {
+        @Index(name = "idx_audit_tenant", columnList = "tenant_id"),
         @Index(name = "idx_audit_item", columnList = "item_key"),
         @Index(name = "idx_audit_actor", columnList = "actor_id"),
         @Index(name = "idx_audit_at", columnList = "at")
@@ -26,6 +23,9 @@ public class AuditEntry {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "tenant_id", nullable = false)
+    private Long tenantId;
+
     @Column(name = "at")
     private Instant at;
 
@@ -35,7 +35,6 @@ public class AuditEntry {
     @Column(name = "actor_name", length = 100)
     private String actorName;
 
-    /** SAVE or DELETE. */
     @Column(length = 16)
     private String action;
 
@@ -50,6 +49,9 @@ public class AuditEntry {
 
     public Long getId() { return id; }
     public void setId(Long v) { this.id = v; }
+
+    public Long getTenantId() { return tenantId; }
+    public void setTenantId(Long v) { this.tenantId = v; }
 
     public Instant getAt() { return at; }
     public void setAt(Instant v) { this.at = v; }

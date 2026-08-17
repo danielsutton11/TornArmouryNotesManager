@@ -12,34 +12,23 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:}
   jpa:
     hibernate:
-      # 'update' is fine to get going; switch to Flyway + 'validate' once the
-      # schema settles (same path you took on RooJuice).
       ddl-auto: update
     open-in-view: false
 
 armoury:
-  # THE shared secret that selects this faction's database. Every request must
-  # send it as X-API-Key. Set a long random value in Railway; do NOT commit it.
-  armoury-key: ${ARMOURY_KEY:}
+  # Master key for /api/admin/** (creating factions, appointing first leaders).
+  # Only the family administrator holds this. Set a long random value in Railway.
+  admin-key: ${ADMIN_KEY:}
 
-  # Your faction's numeric ID. Reads are refused to anyone not currently in it.
-  faction-id: ${FACTION_ID:}
-
-  # When true (default) a caller must be a current member of faction-id to read
-  # notes. If faction-id is left blank the gate fails OPEN (everyone with the
-  # armoury key can read) and logs a warning — flip fail-open off in code if you
-  # would rather lock everyone out on misconfiguration.
+  # When true (default) a caller must be a current member of the faction that
+  # owns the armoury key they presented. Faction IDs are per-tenant (set when you
+  # create each faction), so there is no global FACTION_ID any more.
   require-faction-membership: ${REQUIRE_FACTION_MEMBERSHIP:true}
 
-  # How long a resolved Torn identity is trusted before re-checking against the
-  # Torn API (protects the 100-req/min-per-key limit).
   identity-cache-minutes: ${IDENTITY_CACHE_MINUTES:5}
-
   torn-api-base: ${TORN_API_BASE:https://api.torn.com}
 
-  # Ownership categories. Each maps to a fixed colour so "Faction Owned" looks
-  # identical for every member. Add/rename freely — the client dropdown reads
-  # this list from /api/categories.
+  # Ownership categories, shared across every faction in the family.
   categories:
     - id: faction_owned
       label: "Faction Owned"

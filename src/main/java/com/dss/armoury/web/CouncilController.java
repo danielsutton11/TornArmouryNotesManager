@@ -30,13 +30,13 @@ public class CouncilController {
     @GetMapping("/council")
     public CouncilResponse lists(AuthContext auth) {
         requireLeadership(auth);
-        return new CouncilResponse(members(Role.LEADERSHIP), members(Role.COUNCIL));
+        return new CouncilResponse(members(auth, Role.LEADERSHIP), members(auth, Role.COUNCIL));
     }
 
     @PostMapping("/leadership/add")
     public ResponseEntity<Void> addLeadership(@RequestBody UserIdRequest body, AuthContext auth) {
         requireLeadership(auth);
-        access.add(Role.LEADERSHIP, requireId(body), auth.userId());
+        access.add(auth.tenantId(), Role.LEADERSHIP, requireId(body), auth.userId());
         return ResponseEntity.noContent().build();
     }
 
@@ -44,33 +44,31 @@ public class CouncilController {
     public ResponseEntity<Void> removeLeadership(@RequestBody UserIdRequest body, AuthContext auth) {
         requireLeadership(auth);
         long id = requireId(body);
-        // Don't let leadership lock themselves out of the last leadership seat.
-        if (id == auth.userId() && members(Role.LEADERSHIP).size() <= 1) {
+        if (id == auth.userId() && members(auth, Role.LEADERSHIP).size() <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cannot remove the last leadership member");
         }
-        access.remove(Role.LEADERSHIP, id);
+        access.remove(auth.tenantId(), Role.LEADERSHIP, id);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/council/add")
     public ResponseEntity<Void> addCouncil(@RequestBody UserIdRequest body, AuthContext auth) {
         requireLeadership(auth);
-        access.add(Role.COUNCIL, requireId(body), auth.userId());
+        access.add(auth.tenantId(), Role.COUNCIL, requireId(body), auth.userId());
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/council/remove")
     public ResponseEntity<Void> removeCouncil(@RequestBody UserIdRequest body, AuthContext auth) {
         requireLeadership(auth);
-        access.remove(Role.COUNCIL, requireId(body));
+        access.remove(auth.tenantId(), Role.COUNCIL, requireId(body));
         return ResponseEntity.noContent().build();
     }
 
-    private List<Member> members(Role role) {
-        return access.byRole(role).stream()
-                .map(m -> new Member(m.getTornUserId(),
-                        m.getName() == null ? "" : m.getName()))
+    private List<Member> members(AuthContext auth, Role role) {
+        return access.byRole(auth.tenantId(), role).stream()
+                .map(m -> new Member(m.getTornUserId(), m.getName() == null ? "" : m.getName()))
                 .toList();
     }
 

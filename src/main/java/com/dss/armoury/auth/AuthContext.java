@@ -4,10 +4,12 @@ import com.dss.armoury.domain.Role;
 
 /**
  * Per-request identity + permissions, attached by AuthInterceptor and read by
- * controllers. factionBlocked means "valid armoury key, but this caller is not a
- * current faction member" — reads are refused, writes were never possible anyway.
+ * controllers. tenantId is the faction resolved from the armoury key; every
+ * data access is scoped to it. factionBlocked means "valid armoury key, but this
+ * caller is not a current member of that tenant's faction".
  */
 public record AuthContext(
+        Long tenantId,
         TornIdentity identity,   // null when the Torn key was missing/invalid
         Role role,
         boolean canWrite,
