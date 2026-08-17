@@ -1,0 +1,56 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  datasource:
+    # On Railway, set these to reference the Postgres plugin (see README):
+    #   SPRING_DATASOURCE_URL      = jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+    #   SPRING_DATASOURCE_USERNAME = ${{Postgres.PGUSER}}
+    #   SPRING_DATASOURCE_PASSWORD = ${{Postgres.PGPASSWORD}}
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:armoury;DB_CLOSE_DELAY=-1}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      # 'update' is fine to get going; switch to Flyway + 'validate' once the
+      # schema settles (same path you took on RooJuice).
+      ddl-auto: update
+    open-in-view: false
+
+armoury:
+  # THE shared secret that selects this faction's database. Every request must
+  # send it as X-API-Key. Set a long random value in Railway; do NOT commit it.
+  armoury-key: ${ARMOURY_KEY:}
+
+  # Your faction's numeric ID. Reads are refused to anyone not currently in it.
+  faction-id: ${FACTION_ID:}
+
+  # When true (default) a caller must be a current member of faction-id to read
+  # notes. If faction-id is left blank the gate fails OPEN (everyone with the
+  # armoury key can read) and logs a warning — flip fail-open off in code if you
+  # would rather lock everyone out on misconfiguration.
+  require-faction-membership: ${REQUIRE_FACTION_MEMBERSHIP:true}
+
+  # How long a resolved Torn identity is trusted before re-checking against the
+  # Torn API (protects the 100-req/min-per-key limit).
+  identity-cache-minutes: ${IDENTITY_CACHE_MINUTES:5}
+
+  torn-api-base: ${TORN_API_BASE:https://api.torn.com}
+
+  # Ownership categories. Each maps to a fixed colour so "Faction Owned" looks
+  # identical for every member. Add/rename freely — the client dropdown reads
+  # this list from /api/categories.
+  categories:
+    - id: faction_owned
+      label: "Faction Owned"
+      colour: "#2ecc71"
+    - id: member_owned
+      label: "Member owned"
+      colour: "#3498db"
+    - id: loaned_from
+      label: "Loaned from"
+      colour: "#e67e22"
+
+logging:
+  level:
+    com.dss.armoury: INFO
