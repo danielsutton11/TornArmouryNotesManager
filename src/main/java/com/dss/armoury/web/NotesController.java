@@ -35,7 +35,7 @@ public class NotesController {
     public NoteDto get(@PathVariable String key, AuthContext auth) {
         requireMember(auth);
         NoteDto d = notes.get(auth.tenantId(), key);
-        return d != null ? d : new NoteDto(null, null, null, null);
+        return d != null ? d : new NoteDto(null, null, null, null, null);
     }
 
     @PostMapping("/batch-get")
@@ -59,7 +59,7 @@ public class NotesController {
                                     @RequestBody NoteDto body,
                                     AuthContext auth) {
         requireWrite(auth);
-        notes.save(auth.tenantId(), key, body == null ? new NoteDto(null, null, null, null) : body, auth);
+        notes.save(auth.tenantId(), key, body == null ? new NoteDto(null, null, null, null, null) : body, auth);
         return ResponseEntity.noContent().build();
     }
 

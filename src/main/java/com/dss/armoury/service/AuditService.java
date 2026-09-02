@@ -51,6 +51,7 @@ public class AuditService {
         ObjectNode o = mapper.createObjectNode();
         o.put("note", n.getNote());
         o.put("owner", n.getOwner());
+        o.put("ownerId", n.getOwnerId());
         o.put("category", n.getCategory());
         o.put("colour", n.getColour());
         return o.toString();

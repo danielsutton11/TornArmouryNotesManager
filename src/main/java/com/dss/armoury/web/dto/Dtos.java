@@ -13,9 +13,9 @@ public final class Dtos {
 
     // ---- notes / access (client-facing) ----
 
-    public record NoteDto(String note, String colour, String owner, String category) {
+    public record NoteDto(String note, String colour, String owner, Long ownerId, String category) {
         public static NoteDto from(Note n) {
-            return new NoteDto(n.getNote(), n.getColour(), n.getOwner(), n.getCategory());
+            return new NoteDto(n.getNote(), n.getColour(), n.getOwner(), n.getOwnerId(), n.getCategory());
         }
     }
 
@@ -24,6 +24,9 @@ public final class Dtos {
     public record BatchGetRequest(List<String> keys) {}
 
     public record CategoryDto(String id, String label, String colour) {}
+
+    /** Body for PUT /api/categories/{id} — blank colour reverts to default. */
+    public record CategoryColourUpdate(String colour) {}
 
     public record Member(long id, String name) {}
 

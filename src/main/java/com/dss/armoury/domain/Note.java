@@ -13,12 +13,13 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "notes",
-    uniqueConstraints = {
-        @UniqueConstraint(name = "uq_note_tenant_key", columnNames = {"tenant_id", "item_key"})
-    },
-    indexes = {
-        @Index(name = "idx_note_tenant", columnList = "tenant_id")
-    })
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uq_note_tenant_key", columnNames = {"tenant_id", "item_key"})
+        },
+        indexes = {
+                @Index(name = "idx_note_tenant", columnList = "tenant_id"),
+                @Index(name = "idx_note_tenant_owner", columnList = "tenant_id, owner_id")
+        })
 public class Note {
 
     @Id
@@ -38,6 +39,13 @@ public class Note {
 
     @Column(length = 100)
     private String owner;
+
+    /** Torn user ID of the owner, parsed from the client's picker. Null for
+     *  faction-owned items (owner is a faction name, not a player) and for
+     *  legacy rows saved before owner_id existed. Indexed for the trade-page
+     *  owner match on the client. */
+    @Column(name = "owner_id")
+    private Long ownerId;
 
     @Column(length = 64)
     private String category;
@@ -65,6 +73,9 @@ public class Note {
 
     public String getOwner() { return owner; }
     public void setOwner(String v) { this.owner = v; }
+
+    public Long getOwnerId() { return ownerId; }
+    public void setOwnerId(Long v) { this.ownerId = v; }
 
     public String getCategory() { return category; }
     public void setCategory(String v) { this.category = v; }

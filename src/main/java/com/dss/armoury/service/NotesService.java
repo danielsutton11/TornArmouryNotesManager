@@ -60,6 +60,7 @@ public class NotesService {
         copy.setItemKey(n.getItemKey());
         copy.setNote(n.getNote());
         copy.setOwner(n.getOwner());
+        copy.setOwnerId(n.getOwnerId());
         copy.setCategory(n.getCategory());
         copy.setColour(n.getColour());
         return copy;
@@ -75,8 +76,9 @@ public class NotesService {
         n.setItemKey(key);
         n.setNote(trimTo(dto.note(), MAX_NOTE));
         n.setOwner(trimTo(dto.owner(), MAX_OWNER));
+        n.setOwnerId(validOwnerId(dto.ownerId()));
 
-        Optional<Category> cat = categories.find(dto.category());
+        Optional<Category> cat = categories.find(tenantId, dto.category());
         if (cat.isPresent()) {
             n.setCategory(cat.get().id());
             n.setColour(cat.get().colour());
@@ -110,5 +112,11 @@ public class NotesService {
 
     private static boolean validHex(String s) {
         return s != null && HEX.matcher(s.trim()).matches();
+    }
+
+    /** Torn user IDs are positive; treat anything else (0, negative, null) as
+     *  "no owner id" so a malformed client value never poisons the row. */
+    private static Long validOwnerId(Long id) {
+        return (id != null && id > 0) ? id : null;
     }
 }
