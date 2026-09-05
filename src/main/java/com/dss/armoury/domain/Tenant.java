@@ -18,6 +18,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "tenant", uniqueConstraints = {
         @UniqueConstraint(name = "uq_tenant_keyhash", columnNames = "armoury_key_hash")
+}, indexes = {
+        @jakarta.persistence.Index(name = "idx_tenant_family", columnList = "family_id")
 })
 public class Tenant {
 
@@ -31,6 +33,12 @@ public class Tenant {
     /** The Torn faction ID reads are gated to. */
     @Column(name = "faction_id", nullable = false)
     private Long factionId;
+
+    /** Family grouping. Tenants sharing a family_id can read each other's notes
+     *  (read-only, "loaned in from ...") via the uid-portable item key. Null =
+     *  not in any family. Set by the master admin. */
+    @Column(name = "family_id")
+    private Long familyId;
 
     @Column(name = "armoury_key_hash", length = 64, nullable = false)
     private String armouryKeyHash;
@@ -46,6 +54,9 @@ public class Tenant {
 
     public Long getFactionId() { return factionId; }
     public void setFactionId(Long v) { this.factionId = v; }
+
+    public Long getFamilyId() { return familyId; }
+    public void setFamilyId(Long v) { this.familyId = v; }
 
     public String getArmouryKeyHash() { return armouryKeyHash; }
     public void setArmouryKeyHash(String v) { this.armouryKeyHash = v; }

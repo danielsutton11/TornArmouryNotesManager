@@ -59,6 +59,13 @@ public class Note {
     @Column(name = "updated_by", length = 120)
     private String updatedBy;
 
+    /** Soft-release marker for migration. When set, this note has been migrated
+     *  to another family tenant (the value): it is kept for history/reversal but
+     *  is NOT canonical — it is skipped by reads and family inheritance. Null for
+     *  a live note. */
+    @Column(name = "migrated_to_tenant_id")
+    private Long migratedToTenantId;
+
     public Long getId() { return id; }
     public void setId(Long v) { this.id = v; }
 
@@ -88,4 +95,10 @@ public class Note {
 
     public String getUpdatedBy() { return updatedBy; }
     public void setUpdatedBy(String v) { this.updatedBy = v; }
+
+    public Long getMigratedToTenantId() { return migratedToTenantId; }
+    public void setMigratedToTenantId(Long v) { this.migratedToTenantId = v; }
+
+    /** A note is canonical (live) only when it hasn't been migrated away. */
+    public boolean isLive() { return migratedToTenantId == null; }
 }

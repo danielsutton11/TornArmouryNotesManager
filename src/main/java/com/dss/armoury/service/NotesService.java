@@ -4,11 +4,14 @@ import com.dss.armoury.auth.AuthContext;
 import com.dss.armoury.config.ArmouryProperties.Category;
 import com.dss.armoury.domain.Note;
 import com.dss.armoury.domain.NoteRepository;
+import com.dss.armoury.domain.Tenant;
+import com.dss.armoury.domain.TenantRepository;
 import com.dss.armoury.web.dto.Dtos.NoteDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,24 +28,82 @@ public class NotesService {
     private final NoteRepository repo;
     private final CategoryService categories;
     private final AuditService audit;
+    private final TenantRepository tenants;
 
-    public NotesService(NoteRepository repo, CategoryService categories, AuditService audit) {
+    public NotesService(NoteRepository repo, CategoryService categories, AuditService audit,
+                        TenantRepository tenants) {
         this.repo = repo;
         this.categories = categories;
         this.audit = audit;
+        this.tenants = tenants;
+    }
+
+    // ---- family helpers ----
+
+    /** The tenant ids that make up this tenant's family (empty if not in one). */
+    private List<Long> familyTenantIds(Long familyId) {
+        if (familyId == null) return List.of();
+        return tenants.findByFamilyId(familyId).stream().map(Tenant::getId).toList();
+    }
+
+    /** Origin faction display name for an inherited note. */
+    private String factionName(Long tenantId) {
+        return tenants.findById(tenantId).map(Tenant::getName).orElse("another faction");
+    }
+
+    /** Pick the canonical inherited note when several family tenants have one.
+     *  Origin-pinned: with a portable uid there is normally exactly one; if not,
+     *  prefer the oldest note (the original author), stable by tenant id. */
+    private Note pickCanonical(List<Note> candidates) {
+        return candidates.stream()
+                .min(Comparator.comparing((Note n) -> n.getUpdatedAt() == null ? Instant.EPOCH : n.getUpdatedAt())
+                        .thenComparing(Note::getTenantId))
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)
     public NoteDto get(Long tenantId, String key) {
-        return repo.findByTenantIdAndItemKey(tenantId, key).map(NoteDto::from).orElse(null);
+        // Own tenant's live note wins nothing here — family prevails: only when the
+        // caller has NO own note do we fall through to the family. (A borrowing
+        // faction cannot override an origin note; an origin faction reads its own.)
+        Optional<Note> own = repo.findByTenantIdAndItemKey(tenantId, key)
+                .filter(Note::isLive);
+        if (own.isPresent()) return NoteDto.from(own.get());
+
+        Long familyId = tenants.findById(tenantId).map(Tenant::getFamilyId).orElse(null);
+        List<Long> fam = familyTenantIds(familyId);
+        if (!fam.isEmpty()) {
+            Note canon = pickCanonical(repo.findFamilyNotesForKey(key, fam, tenantId));
+            if (canon != null) return NoteDto.inherited(canon, factionName(canon.getTenantId()));
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)
     public Map<String, NoteDto> batchGet(Long tenantId, List<String> keys) {
         Map<String, NoteDto> out = new HashMap<>();
         if (keys == null || keys.isEmpty()) return out;
+
+        // Own live notes first.
         for (Note n : repo.findByTenantIdAndItemKeyIn(tenantId, keys)) {
-            out.put(n.getItemKey(), NoteDto.from(n));
+            if (n.isLive()) out.put(n.getItemKey(), NoteDto.from(n));
+        }
+
+        // Family fallback for keys the caller has no own note on.
+        Long familyId = tenants.findById(tenantId).map(Tenant::getFamilyId).orElse(null);
+        List<Long> fam = familyTenantIds(familyId);
+        if (!fam.isEmpty()) {
+            List<String> missing = keys.stream().filter(k -> !out.containsKey(k)).toList();
+            if (!missing.isEmpty()) {
+                Map<String, List<Note>> byKey = new HashMap<>();
+                for (Note n : repo.findFamilyNotesForKeys(missing, fam, tenantId)) {
+                    byKey.computeIfAbsent(n.getItemKey(), k -> new java.util.ArrayList<>()).add(n);
+                }
+                for (var e : byKey.entrySet()) {
+                    Note canon = pickCanonical(e.getValue());
+                    if (canon != null) out.put(e.getKey(), NoteDto.inherited(canon, factionName(canon.getTenantId())));
+                }
+            }
         }
         return out;
     }

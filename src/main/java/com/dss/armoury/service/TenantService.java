@@ -24,14 +24,17 @@ public class TenantService {
     private final AccessRepository access;
     private final NoteRepository notes;
     private final AuditRepository audit;
+    private final com.dss.armoury.domain.NoteMigrationRepository migrations;
     private final SecureRandom random = new SecureRandom();
 
     public TenantService(TenantRepository tenants, AccessRepository access,
-                         NoteRepository notes, AuditRepository audit) {
+                         NoteRepository notes, AuditRepository audit,
+                         com.dss.armoury.domain.NoteMigrationRepository migrations) {
         this.tenants = tenants;
         this.access = access;
         this.notes = notes;
         this.audit = audit;
+        this.migrations = migrations;
     }
 
     /** Result of creating/rotating: the raw key is returned exactly once. */
@@ -83,12 +86,24 @@ public class TenantService {
         return true;
     }
 
+    /** Assign a tenant to a family (null removes it). Master-admin only. */
+    @Transactional
+    public boolean setFamily(Long tenantId, Long familyId) {
+        return tenants.findById(tenantId).map(t -> {
+            t.setFamilyId(familyId);
+            tenants.save(t);
+            return true;
+        }).orElse(false);
+    }
+
     @Transactional
     public boolean delete(Long tenantId) {
         if (tenants.findById(tenantId).isEmpty()) return false;
         notes.deleteByTenantId(tenantId);
         access.deleteByTenantId(tenantId);
         audit.deleteByTenantId(tenantId);
+        migrations.deleteByOriginTenantId(tenantId);
+        migrations.deleteByDestTenantId(tenantId);
         tenants.deleteById(tenantId);
         return true;
     }

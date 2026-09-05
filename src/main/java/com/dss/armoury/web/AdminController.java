@@ -71,6 +71,16 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Assign a tenant to a family (null familyId removes it). Tenants sharing a
+     *  familyId can read each other's notes read-only. */
+    @PostMapping("/tenants/{id}/family")
+    public ResponseEntity<Void> setFamily(@PathVariable Long id,
+                                          @RequestBody com.dss.armoury.web.dto.Dtos.FamilyAssignRequest body) {
+        boolean ok = tenants.setFamily(id, body == null ? null : body.familyId());
+        if (!ok) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such tenant");
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/tenants/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         if (!tenants.delete(id)) {

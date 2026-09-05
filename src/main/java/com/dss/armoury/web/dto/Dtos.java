@@ -13,9 +13,21 @@ public final class Dtos {
 
     // ---- notes / access (client-facing) ----
 
-    public record NoteDto(String note, String colour, String owner, Long ownerId, String category) {
+    public record NoteDto(String note, String colour, String owner, Long ownerId, String category,
+                          boolean inherited, String sourceFaction) {
+        /** A note from the caller's own tenant (editable). */
         public static NoteDto from(Note n) {
-            return new NoteDto(n.getNote(), n.getColour(), n.getOwner(), n.getOwnerId(), n.getCategory());
+            return new NoteDto(n.getNote(), n.getColour(), n.getOwner(), n.getOwnerId(), n.getCategory(),
+                    false, null);
+        }
+        /** A note inherited read-only from a sibling family tenant. */
+        public static NoteDto inherited(Note n, String sourceFaction) {
+            return new NoteDto(n.getNote(), n.getColour(), n.getOwner(), n.getOwnerId(), n.getCategory(),
+                    true, sourceFaction);
+        }
+        /** An empty placeholder (no note found). */
+        public static NoteDto empty() {
+            return new NoteDto(null, null, null, null, null, false, null);
         }
     }
 
@@ -55,10 +67,10 @@ public final class Dtos {
 
     public record TenantCreateRequest(String name, Long factionId) {}
 
-    public record TenantView(long id, String name, long factionId, String createdAt) {
+    public record TenantView(long id, String name, long factionId, Long familyId, String createdAt) {
         public static TenantView from(Tenant t) {
             return new TenantView(
-                    t.getId(), t.getName(), t.getFactionId(),
+                    t.getId(), t.getName(), t.getFactionId(), t.getFamilyId(),
                     t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
         }
     }
@@ -67,4 +79,17 @@ public final class Dtos {
     public record TenantCreated(long id, String name, long factionId, String armouryKey) {}
 
     public record KeyResponse(long tenantId, String armouryKey) {}
+
+    /** Body for assigning a tenant to a family (null familyId removes it). */
+    public record FamilyAssignRequest(Long familyId) {}
+
+    // ---- migration (member-facing) ----
+
+    /** Result of requesting a migration: one pending record per origin tenant. */
+    public record MigrationRequestResult(int totalNotes, List<MigrationView> pending) {}
+
+    public record MigrationView(long id, long originTenantId, String originFaction,
+                                long destTenantId, String destFaction,
+                                long requesterId, int noteCount, String status,
+                                String requestedAt, Long approverId, String decidedAt) {}
 }
